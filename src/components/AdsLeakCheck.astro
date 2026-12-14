@@ -1,0 +1,458 @@
+---
+/**
+ * Ads Lekcheck: 4 snelle vragen → indicatie van verspild Google Ads-budget → lead.
+ *
+ * Triggers (max. 1× per 14 dagen automatisch, nooit meer na een aanvraag):
+ *  - desktop: exit-intent (muis verlaat het venster bovenaan) na ≥ 12 s op de pagina
+ *  - alle apparaten: kleine teaser-kaart na 35 s (op /diensten/sea na 12 s)
+ *  - handmatig: elk element met [data-adscheck-open]
+ * Niet automatisch zolang de cookiebanner open staat of een andere overlay open is,
+ * en niet op pagina's in SKIP_PATHS.
+ */
+import Icon from "./pm/Icon.astro";
+---
+
+<!-- Teaser: klein kaartje, opent de check -->
+<div class="alc-teaser" id="alcTeaser" hidden>
+  <button type="button" class="alc-teaser__open" data-adscheck-open data-adscheck-source="teaser">
+    <span class="pm-icon pm-icon--sm pm-icon--yellow" aria-hidden="true"><Icon name="target" /></span>
+    <span class="alc-teaser__text">
+      <strong>Lekt jouw Google Ads-budget?</strong>
+      <small>Check het in 30 seconden →</small>
+    </span>
+  </button>
+  <button type="button" class="alc-teaser__close" id="alcTeaserClose" aria-label="Sluiten">
+    <Icon name="x" size={16} stroke={2.5} />
+  </button>
+</div>
+
+<div class="alc-overlay" id="alcOverlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="alcTitle">
+  <div class="pm-card pm-card--milk pm-card--lift alc-modal">
+    <button type="button" class="alc-close" id="alcClose" aria-label="Sluiten"><Icon name="x" size={20} stroke={2.5} /></button>
+
+    <!-- Intro -->
+    <section class="alc-step" data-step="intro">
+      <span class="pm-tag pm-tag--yellow">Gratis · 30 seconden</span>
+      <h2 class="pm-h2 alc-title" id="alcTitle">Lekt jouw Google Ads-budget?</h2>
+      <p class="pm-text">De meeste accounts die ik doorlicht verspillen budget aan verkeerde zoektermen, kapotte conversiemeting of automatische instellingen van Google. Beantwoord 4 vragen en zie direct een indicatie van wat het jou kost.</p>
+      <button type="button" class="pm-btn pm-btn--yellow alc-start" data-alc-next>Start de check <Icon name="arrow" /></button>
+    </section>
+
+    <!-- Vragen -->
+    <section class="alc-step" data-step="q" hidden>
+      <div class="alc-progress" aria-hidden="true"><span id="alcBar"></span></div>
+      <p class="alc-count" id="alcCount"></p>
+      <h3 class="pm-h3 alc-q" id="alcQuestion" tabindex="-1"></h3>
+      <div class="alc-options" id="alcOptions" role="group" aria-labelledby="alcQuestion"></div>
+      <button type="button" class="alc-back" id="alcBack">← Vorige vraag</button>
+    </section>
+
+    <!-- Geen Ads -->
+    <section class="alc-step" data-step="noads" hidden>
+      <span class="pm-icon pm-icon--yellow alc-big-icon" aria-hidden="true"><Icon name="sparkles" /></span>
+      <h3 class="pm-h2">Dan lekt er ook niks 😉</h3>
+      <p class="pm-text">Overweeg je te gaan adverteren? Dan zet ik het in één keer goed neer: met werkende conversiemeting vanaf dag één, zodat je geen budget verspilt aan het leren.</p>
+      <button type="button" class="pm-btn pm-btn--yellow" data-alc-contact>Vraag het Ray <Icon name="arrow" /></button>
+    </section>
+
+    <!-- Resultaat + lead -->
+    <section class="alc-step" data-step="result" hidden>
+      <p class="alc-count">Jouw indicatie</p>
+      <div class="alc-result">
+        <p class="alc-result__label">Geschatte verspilling</p>
+        <p class="alc-result__amount"><span id="alcLow"></span> – <span id="alcHigh"></span><small> per maand</small></p>
+        <p class="alc-result__year">Dat is tot <strong id="alcYear"></strong> per jaar.</p>
+      </div>
+      <h3 class="alc-leaks-title">Waar het bij jou waarschijnlijk lekt</h3>
+      <ul class="alc-leaks" id="alcLeaks"></ul>
+
+      <div class="alc-offer">
+        <h3 class="pm-h3">Ik zoek de lekken gratis voor je op</h3>
+        <p class="pm-text">Ik kijk mee in je account (alleen-lezen) en stuur je binnen 2 werkdagen de 3 grootste lekken, met wat het oplost. Geen verkooppraatje.</p>
+        <form class="alc-form" id="alcForm" novalidate>
+          <input type="text" name="botcheck" tabindex="-1" autocomplete="off" class="alc-hp" aria-hidden="true" />
+          <div class="alc-field">
+            <label for="alcName">Naam</label>
+            <input type="text" id="alcName" name="name" required autocomplete="name" placeholder="Je naam" />
+          </div>
+          <div class="alc-field">
+            <label for="alcEmail">E-mail</label>
+            <input type="email" id="alcEmail" name="email" required autocomplete="email" placeholder="naam@bedrijf.nl" />
+          </div>
+          <div class="alc-field alc-field--wide">
+            <label for="alcSite">Website</label>
+            <input type="text" id="alcSite" name="website" autocomplete="url" placeholder="jouwbedrijf.nl" inputmode="url" />
+          </div>
+          <p class="alc-error" id="alcError" role="alert" hidden></p>
+          <button type="submit" class="pm-btn pm-btn--yellow alc-submit"><span id="alcSubmitLabel">Stuur mij de 3 grootste lekken</span> <Icon name="arrow" /></button>
+          <p class="alc-fine">Indicatie op basis van je antwoorden, geen garantie. Je gegevens gebruik ik alleen voor deze check (<a href="/privacy">privacy</a>).</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Bedankt -->
+    <section class="alc-step" data-step="done" hidden>
+      <span class="pm-icon pm-icon--yellow alc-big-icon" aria-hidden="true"><Icon name="check" /></span>
+      <h3 class="pm-h2">Top, ik ga ermee aan de slag</h3>
+      <p class="pm-text">Je krijgt binnen 2 werkdagen een mail van mij met de vraag om alleen-lezen toegang. Liever direct even sparren?</p>
+      <a href="/videocall" class="pm-btn pm-btn--white">Plan een videocall <Icon name="calendar" /></a>
+    </section>
+  </div>
+</div>
+
+<script is:inline>
+(() => {
+  const ACCESS_KEY = "fc8f918e-1c5c-44a4-acde-948f7f99eeae"; // web3forms (zelfde als contactformulier)
+  const STORE = "lx_adscheck_v1";
+  const SNOOZE_DAYS = 14;
+  const SKIP_PATHS = [/^\/videocall/, /^\/tracking-audit/, /^\/privacy/, /^\/algemene-voorwaarden/, /^\/coming-soon/];
+  const FAST_PATHS = [/^\/diensten\/sea/];
+
+  const QUESTIONS = [
+    { id: "budget", q: "Hoeveel geef je per maand uit aan Google Ads?", opts: [
+      { t: "Minder dan € 500", v: 350 },
+      { t: "€ 500 – € 1.500", v: 1000 },
+      { t: "€ 1.500 – € 5.000", v: 3000 },
+      { t: "Meer dan € 5.000", v: 7500 },
+      { t: "Ik adverteer (nog) niet", v: 0, stop: true },
+    ]},
+    { id: "tracking", q: "Meet Google Ads je aanvragen of verkopen?", opts: [
+      { t: "Ja, en ik heb getest dat het klopt", v: 0 },
+      { t: "Ja, maar ik weet niet zeker of het klopt", v: 8, leak: "tracking_unsure" },
+      { t: "Nee", v: 15, leak: "tracking_none" },
+      { t: "Geen idee", v: 12, leak: "tracking_none" },
+    ]},
+    { id: "searchterms", q: "Wanneer heb je voor het laatst de zoektermen bekeken en uitgesloten?", opts: [
+      { t: "Deze maand", v: 0 },
+      { t: "Een paar maanden geleden", v: 6, leak: "terms_stale" },
+      { t: "Nooit", v: 12, leak: "terms_never" },
+      { t: "Wat zijn zoektermen?", v: 12, leak: "terms_never" },
+    ]},
+    { id: "manager", q: "Wie beheert je campagnes?", opts: [
+      { t: "Ik zelf", v: 5, leak: "self" },
+      { t: "Een bureau of freelancer", v: 3, leak: "agency" },
+      { t: "Ik pas vooral de aanbevelingen van Google toe", v: 9, leak: "autoapply" },
+      { t: "Eigenlijk niemand", v: 10, leak: "nobody" },
+    ]},
+  ];
+
+  const LEAKS = {
+    tracking_none:   "Google weet niet wat een aanvraag is, dus optimaliseert op klikken in plaats van klanten.",
+    tracking_unsure: "Conversiemeting die dubbel of verkeerd telt stuurt de slimme biedstrategieën de verkeerde kant op.",
+    terms_never:     "Zonder uitsluitingen betaal je voor zoekopdrachten als 'gratis', 'vacature' of die van concurrenten.",
+    terms_stale:     "Sinds je laatste controle zijn er vrijwel zeker nieuwe, irrelevante zoektermen bijgekomen.",
+    autoapply:       "De aanbevelingen van Google verbreden vaak je bereik en verhogen je budget, niet je rendement.",
+    nobody:          "Een account zonder onderhoud loopt langzaam leeg: biedingen, advertenties en zoekwoorden verouderen.",
+    self:            "Zelf beheren kan prima, maar de grootste lekken zitten vaak in instellingen die je niet dagelijks ziet.",
+    agency:          "Ook bij een bureau loont een second opinion: zie je zelf wat er met je budget gebeurt?",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const overlay = $("alcOverlay"), teaser = $("alcTeaser");
+  if (!overlay) return;
+  const steps = overlay.querySelectorAll(".alc-step");
+  const answers = {};
+  let qi = 0, source = "manual", lastFocus = null, result = null;
+
+  const dl = (event, extra) => { try { (window.dataLayer = window.dataLayer || []).push(Object.assign({ event }, extra || {})); } catch (_) {} };
+  const read = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (_) { return {}; } };
+  const write = (o) => { try { localStorage.setItem(STORE, JSON.stringify(Object.assign(read(), o))); } catch (_) {} };
+  const snoozed = () => { const s = read(); return s.lead || (s.seen && Date.now() - s.seen < SNOOZE_DAYS * 864e5); };
+  const eur = (n) => "€ " + Math.round(n).toLocaleString("nl-NL");
+  const round = (n) => n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10;
+
+  function showStep(name) { steps.forEach((s) => { s.hidden = s.dataset.step !== name; }); }
+  function otherOverlayOpen() {
+    return document.querySelector("#contact-overlay.is-open, #seoScanOverlay.is-open") ||
+      (document.querySelector("[data-consent-widget]") && !document.querySelector("[data-consent-widget]").hidden &&
+       document.querySelector(".consent-banner") && getComputedStyle(document.querySelector(".consent-banner")).display !== "none");
+  }
+
+  function open(src) {
+    source = src || "manual";
+    hideTeaser();
+    lastFocus = document.activeElement;
+    qi = 0; Object.keys(answers).forEach((k) => delete answers[k]);
+    showStep("intro");
+    overlay.classList.add("is-open");
+    overlay.setAttribute("aria-hidden", "false");
+    document.documentElement.style.overflow = "hidden";
+    write({ seen: Date.now() });
+    dl("adscheck_open", { adscheck_source: source });
+    setTimeout(() => overlay.querySelector(".alc-start")?.focus(), 50);
+  }
+  function close() {
+    overlay.classList.remove("is-open");
+    overlay.setAttribute("aria-hidden", "true");
+    document.documentElement.style.overflow = "";
+    lastFocus?.focus?.();
+  }
+
+  function renderQ() {
+    const Q = QUESTIONS[qi];
+    $("alcCount").textContent = `Vraag ${qi + 1} van ${QUESTIONS.length}`;
+    $("alcBar").style.width = `${(qi / QUESTIONS.length) * 100}%`;
+    $("alcQuestion").textContent = Q.q;
+    const box = $("alcOptions"); box.innerHTML = "";
+    Q.opts.forEach((o, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "alc-opt"; b.textContent = o.t;
+      if (answers[Q.id] === i) b.classList.add("is-picked");
+      b.addEventListener("click", () => pick(i));
+      box.appendChild(b);
+    });
+    $("alcBack").hidden = qi === 0;
+    showStep("q");
+    $("alcQuestion").focus({ preventScroll: true });
+  }
+
+  function pick(i) {
+    const Q = QUESTIONS[qi];
+    answers[Q.id] = i;
+    dl("adscheck_step", { adscheck_question: Q.id, adscheck_answer: Q.opts[i].t });
+    if (Q.opts[i].stop) { dl("adscheck_no_ads"); showStep("noads"); return; }
+    if (qi < QUESTIONS.length - 1) { qi++; setTimeout(renderQ, 120); }
+    else { setTimeout(showResult, 120); }
+  }
+
+  function showResult() {
+    const opt = (id) => QUESTIONS.find((q) => q.id === id).opts[answers[id]];
+    const budget = opt("budget").v;
+    let pct = 6; const leaks = [];
+    ["tracking", "searchterms", "manager"].forEach((id) => { const o = opt(id); pct += o.v; if (o.leak) leaks.push(o.leak); });
+    pct = Math.min(pct, 45);
+    const low = round(budget * pct / 100 * 0.7), high = round(budget * pct / 100 * 1.3);
+    result = { budget, pct, low, high };
+    $("alcLow").textContent = eur(low);
+    $("alcHigh").textContent = eur(high);
+    $("alcYear").textContent = eur(high * 12);
+    const ul = $("alcLeaks"); ul.innerHTML = "";
+    (leaks.length ? leaks : ["self"]).slice(0, 3).forEach((k) => { const li = document.createElement("li"); li.textContent = LEAKS[k]; ul.appendChild(li); });
+    $("alcBar").style.width = "100%";
+    dl("adscheck_result", { adscheck_budget: budget, adscheck_waste_pct: pct });
+    showStep("result");
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    const f = e.target, err = $("alcError");
+    const name = f.name.value.trim(), email = f.email.value.trim(), site = f.website.value.trim();
+    err.hidden = true;
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Vul je naam en een geldig e-mailadres in."; err.hidden = false; return; }
+    if (f.botcheck.value) return;
+    const label = $("alcSubmitLabel"), prev = label.textContent;
+    label.textContent = "Versturen…"; f.querySelector("button[type=submit]").disabled = true;
+    const summary = QUESTIONS.map((q) => `${q.q}\n→ ${q.opts[answers[q.id]].t}`).join("\n\n");
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          access_key: ACCESS_KEY,
+          subject: `Ads Lekcheck: ${name} (${eur(result.low)}–${eur(result.high)}/mnd)`,
+          from_name: "luminx.nl Ads Lekcheck",
+          name, email, website: site || "-",
+          indicatie: `${eur(result.low)} – ${eur(result.high)} per maand (${result.pct}% van ~${eur(result.budget)})`,
+          antwoorden: summary,
+          pagina: location.pathname, bron: source,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) throw new Error("send");
+      write({ lead: Date.now() });
+      dl("adscheck_lead", { adscheck_budget: result.budget, adscheck_waste_pct: result.pct });
+      showStep("done");
+    } catch (_) {
+      err.textContent = "Versturen lukte niet. Probeer het opnieuw of mail naar hello@luminx.nl.";
+      err.hidden = false;
+    } finally {
+      label.textContent = prev; f.querySelector("button[type=submit]").disabled = false;
+    }
+  }
+
+  // Teaser
+  function showTeaser() {
+    if (!teaser || snoozed() || otherOverlayOpen() || overlay.classList.contains("is-open")) return;
+    teaser.hidden = false; requestAnimationFrame(() => teaser.classList.add("is-in"));
+    write({ seen: Date.now() });
+    dl("adscheck_teaser");
+  }
+  function hideTeaser() { if (teaser) { teaser.classList.remove("is-in"); teaser.hidden = true; } }
+
+  // Events
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-adscheck-open]");
+    if (t) { e.preventDefault(); open(t.dataset.adscheckSource || "button"); }
+  });
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+    if (e.target.closest("[data-alc-next]")) renderQ();
+    if (e.target.closest("[data-alc-contact]")) { close(); document.querySelector("[data-overlay-open]")?.click(); }
+  });
+  $("alcClose").addEventListener("click", close);
+  $("alcBack").addEventListener("click", () => { if (qi > 0) { qi--; renderQ(); } });
+  $("alcForm").addEventListener("submit", submit);
+  $("alcTeaserClose")?.addEventListener("click", () => { hideTeaser(); write({ seen: Date.now() }); dl("adscheck_teaser_close"); });
+  document.addEventListener("keydown", (e) => {
+    if (!overlay.classList.contains("is-open")) return;
+    if (e.key === "Escape") close();
+    if (e.key === "Tab") { // focus binnen de modal houden
+      const f = [...overlay.querySelectorAll("button, a[href], input")].filter((el) => !el.closest("[hidden]") && el.offsetParent !== null);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+
+  // Automatische triggers
+  const path = location.pathname;
+  const params = new URLSearchParams(location.search);
+  if (params.has("adscheck")) { setTimeout(() => open("url"), 400); return; } // testen/delen: ?adscheck
+  if (SKIP_PATHS.some((r) => r.test(path)) || snoozed()) return;
+  const t0 = Date.now();
+  const delay = FAST_PATHS.some((r) => r.test(path)) ? 12000 : 35000;
+  const timer = setTimeout(function tick() {
+    if (otherOverlayOpen()) { setTimeout(tick, 5000); return; }
+    showTeaser();
+  }, delay);
+  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    document.addEventListener("mouseout", function onOut(e) {
+      if (e.relatedTarget || e.clientY > 8 || Date.now() - t0 < 12000) return;
+      if (snoozed() || otherOverlayOpen() || overlay.classList.contains("is-open")) return;
+      document.removeEventListener("mouseout", onOut); clearTimeout(timer);
+      open("exit_intent");
+    });
+  }
+})();
+</script>
+
+<style>
+  /* ── Teaser ─────────────────────────────────────────── */
+  .alc-teaser {
+    position: fixed;
+    right: 1.25rem;
+    bottom: calc(1.25rem + 60px + 1rem); /* boven de WhatsApp-knop */
+    z-index: 9500;
+    display: flex;
+    align-items: stretch;
+    max-width: 330px;
+    border: var(--pm-border);
+    border-radius: var(--pm-r);
+    background: var(--pm-milk);
+    box-shadow: var(--pm-drop);
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.5s var(--pm-ease), transform 0.5s var(--pm-ease);
+  }
+  .alc-teaser.is-in { opacity: 1; transform: none; }
+  .alc-teaser[hidden] { display: none; }
+  .alc-teaser__open {
+    display: flex; align-items: center; gap: 0.8rem;
+    padding: 0.85rem 0.4rem 0.85rem 0.95rem;
+    border: 0; background: none; color: var(--pm-ink); text-align: left; font: inherit; cursor: pointer;
+  }
+  .alc-teaser__text { display: grid; gap: 0.15rem; line-height: 1.2; }
+  .alc-teaser__text strong { font-family: var(--pm-display); font-size: 1.05rem; font-weight: 700; }
+  .alc-teaser__text small { font-size: 0.85rem; font-weight: 700; color: var(--pm-wine); }
+  .alc-teaser__close {
+    align-self: flex-start; display: grid; place-items: center;
+    width: 32px; height: 32px; margin: 0.4rem 0.4rem 0 0; padding: 0;
+    border: 0; border-radius: 50%; background: none; color: var(--pm-ink-soft); cursor: pointer;
+  }
+  .alc-teaser__close:hover { background: var(--pm-ink-line); color: var(--pm-ink); }
+
+  /* ── Overlay + modal ────────────────────────────────── */
+  .alc-overlay {
+    display: none; position: fixed; inset: 0; z-index: 99998;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(58, 0, 29, 0.55);
+  }
+  .alc-overlay.is-open { display: flex; animation: alc-fade 0.35s var(--pm-ease) both; }
+  .alc-overlay.is-open .alc-modal { animation: alc-pop 0.7s var(--pm-ease) both; }
+  @keyframes alc-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes alc-pop { from { opacity: 0; transform: translateY(32px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+  .alc-modal {
+    position: relative; width: 100%; max-width: 620px;
+    max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain;
+    padding: clamp(1.5rem, 4vw, 2.5rem); color: var(--pm-ink);
+  }
+  .alc-close {
+    position: absolute; top: 1rem; right: 1rem; z-index: 1;
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border: var(--pm-border); border-radius: 50%; background: var(--pm-milk); color: var(--pm-ink);
+    box-shadow: 0 3px 0 var(--pm-ink); cursor: pointer;
+    transition: transform 0.4s var(--pm-ease), box-shadow 0.4s var(--pm-ease);
+  }
+  .alc-step[hidden] { display: none; }
+  .alc-step:not([hidden]) { display: grid; justify-items: start; gap: 1rem; }
+  .alc-title { padding-right: 3rem; }
+  .alc-start { margin-top: 0.5rem; }
+
+  /* vragen */
+  .alc-progress { width: calc(100% - 3.5rem); height: 10px; border: var(--pm-border); border-radius: var(--pm-pill); background: var(--pm-paper); overflow: hidden; }
+  .alc-progress span { display: block; height: 100%; width: 0; background: var(--pm-pink); transition: width 0.5s var(--pm-ease); }
+  .alc-count { margin: 0; font-size: var(--pm-fs-label); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pm-ink-soft); }
+  .alc-q { margin: 0; outline: none; }
+  .alc-options { display: grid; gap: 0.6rem; width: 100%; }
+  .alc-opt {
+    width: 100%; padding: 0.95rem 1.15rem; text-align: left;
+    border: var(--pm-border); border-radius: var(--pm-r-sm); background: var(--pm-paper); color: var(--pm-ink);
+    font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 3px 0 var(--pm-ink);
+    transition: transform 0.25s var(--pm-ease), box-shadow 0.25s var(--pm-ease), background 0.2s;
+  }
+  .alc-opt:active, .alc-opt.is-picked { background: var(--pm-yellow); transform: translateY(2px); box-shadow: 0 1px 0 var(--pm-ink); }
+  .alc-opt:focus-visible { outline: 3px solid var(--pm-wine); outline-offset: 2px; }
+  .alc-back { padding: 0.3rem 0; border: 0; background: none; color: var(--pm-ink-soft); font: inherit; font-weight: 700; cursor: pointer; }
+  .alc-back[hidden] { display: none; }
+
+  /* resultaat */
+  .alc-result { width: 100%; box-sizing: border-box; padding: 1.25rem 1.4rem; border: var(--pm-border); border-radius: var(--pm-r); background: var(--pm-plum); color: var(--pm-milk); }
+  .alc-result p { margin: 0; }
+  .alc-result__label { font-size: var(--pm-fs-label); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+  .alc-result__amount { font-family: var(--pm-display); font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; color: var(--pm-yellow); margin: 0.3rem 0 !important; }
+  .alc-result__amount small { font-family: var(--pm-body); font-size: 1rem; color: var(--pm-milk); }
+  .alc-result__year strong { color: var(--pm-yellow); }
+  .alc-leaks-title { margin: 0.4rem 0 0; font-family: var(--pm-display); font-size: 1.3rem; }
+  .alc-leaks { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.7rem; }
+  .alc-leaks li { position: relative; padding-left: 2rem; color: var(--pm-ink-soft); line-height: 1.45; }
+  .alc-leaks li::before {
+    content: "!"; position: absolute; left: 0; top: 0.1rem; display: grid; place-items: center;
+    width: 1.3rem; height: 1.3rem; border: var(--pm-border); border-radius: 50%;
+    background: var(--pm-red); color: var(--pm-milk); font-size: 0.75rem; font-weight: 900;
+  }
+  .alc-offer { display: grid; gap: 0.7rem; width: 100%; box-sizing: border-box; margin-top: 0.4rem; padding: 1.25rem; border: var(--pm-border); border-radius: var(--pm-r); background: var(--pm-paper); }
+  .alc-offer .pm-h3 { margin: 0; }
+  .alc-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 0.3rem; }
+  .alc-field { display: grid; gap: 0.35rem; }
+  .alc-field--wide, .alc-error, .alc-submit, .alc-fine { grid-column: 1 / -1; }
+  .alc-field label { font-size: var(--pm-fs-label); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+  .alc-field input {
+    width: 100%; box-sizing: border-box; padding: 0.8rem 1rem;
+    border: var(--pm-border); border-radius: var(--pm-r-sm); background: var(--pm-milk); color: var(--pm-ink);
+    font: inherit; font-size: 16px; outline: none;
+  }
+  .alc-field input:focus { background: #fff; box-shadow: 0 0 0 3px var(--pm-milk), 0 0 0 5px var(--pm-ink); }
+  .alc-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .alc-error { margin: 0; padding: 0.7rem 1rem; border: var(--pm-border); border-radius: var(--pm-r-sm); background: var(--pm-blush); font-size: 0.9rem; font-weight: 600; }
+  .alc-error[hidden] { display: none; }
+  .alc-submit { width: 100%; }
+  .alc-fine { margin: 0; font-size: 0.78rem; line-height: 1.45; color: var(--pm-ink-soft); }
+  .alc-fine a { color: inherit; }
+  .alc-big-icon { width: 64px; height: 64px; border-radius: 20px; }
+
+  @media (hover: hover) {
+    .alc-close:hover { transform: translateY(-2px) rotate(90deg); box-shadow: 0 5px 0 var(--pm-ink); }
+    .alc-opt:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--pm-ink); background: var(--pm-milk); }
+  }
+  @media (max-width: 768px) {
+    .alc-teaser { left: 16px; right: 16px; max-width: none; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } /* boven de mobiele balk */
+  }
+  @media (max-width: 520px) {
+    .alc-form { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .alc-overlay.is-open, .alc-overlay.is-open .alc-modal { animation: none; }
+    .alc-teaser, .alc-opt, .alc-progress span, .alc-close { transition: none; }
+  }
+</style>
