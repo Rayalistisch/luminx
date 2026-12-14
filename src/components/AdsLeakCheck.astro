@@ -61,8 +61,18 @@ import Icon from "./pm/Icon.astro";
       <div class="alc-result">
         <p class="alc-result__label">Geschatte verspilling</p>
         <p class="alc-result__amount"><span id="alcLow"></span> – <span id="alcHigh"></span><small> per maand</small></p>
-        <p class="alc-result__year">Dat is tot <strong id="alcYear"></strong> per jaar.</p>
+        <p class="alc-result__year">Dat is zo'n <strong id="alcYear"></strong> per jaar.</p>
       </div>
+      <details class="alc-how">
+        <summary>Hoe is dit berekend?</summary>
+        <p>Ik ga uit van het midden van jouw budgetklasse (<span id="alcHowBudget"></span> per maand). Elk account verspilt iets, dus de basis is 6%. Daar komt per risico een opslag bij:</p>
+        <ul>
+          <li><strong>Conversiemeting</strong>: tot +15% als Google niet weet wat een aanvraag is</li>
+          <li><strong>Zoektermen</strong>: tot +12% als er nooit irrelevante zoekopdrachten worden uitgesloten</li>
+          <li><strong>Beheer</strong>: tot +10% als niemand het account bijhoudt</li>
+        </ul>
+        <p>Bij jou komt dat uit op <strong id="alcHowPct"></strong> van je budget (maximaal 45%), met een marge van 30% naar boven en beneden. Het blijft een indicatie: de echte cijfers zie ik pas in je account.</p>
+      </details>
       <h3 class="alc-leaks-title">Waar het bij jou waarschijnlijk lekt</h3>
       <ul class="alc-leaks" id="alcLeaks"></ul>
 
@@ -158,7 +168,7 @@ import Icon from "./pm/Icon.astro";
   const read = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (_) { return {}; } };
   const write = (o) => { try { localStorage.setItem(STORE, JSON.stringify(Object.assign(read(), o))); } catch (_) {} };
   const snoozed = () => { const s = read(); return s.lead || (s.seen && Date.now() - s.seen < SNOOZE_DAYS * 864e5); };
-  const eur = (n) => "€ " + Math.round(n).toLocaleString("nl-NL");
+  const eur = (n) => "€\u00a0" + Math.round(n).toLocaleString("nl-NL");
   const round = (n) => n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10;
 
   function showStep(name) { steps.forEach((s) => { s.hidden = s.dataset.step !== name; }); }
@@ -225,7 +235,9 @@ import Icon from "./pm/Icon.astro";
     result = { budget, pct, low, high };
     $("alcLow").textContent = eur(low);
     $("alcHigh").textContent = eur(high);
-    $("alcYear").textContent = eur(high * 12);
+    $("alcYear").textContent = eur(round(budget * pct / 100) * 12);
+    $("alcHowBudget").textContent = eur(budget);
+    $("alcHowPct").textContent = pct + "%";
     const ul = $("alcLeaks"); ul.innerHTML = "";
     (leaks.length ? leaks : ["self"]).slice(0, 3).forEach((k) => { const li = document.createElement("li"); li.textContent = LEAKS[k]; ul.appendChild(li); });
     $("alcBar").style.width = "100%";
@@ -395,14 +407,14 @@ import Icon from "./pm/Icon.astro";
   .alc-count { margin: 0; font-size: var(--pm-fs-label); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pm-ink-soft); }
   .alc-q { margin: 0; outline: none; }
   .alc-options { display: grid; gap: 0.6rem; width: 100%; }
-  .alc-opt {
+  .alc-options :global(.alc-opt) {
     width: 100%; padding: 0.95rem 1.15rem; text-align: left;
     border: var(--pm-border); border-radius: var(--pm-r-sm); background: var(--pm-paper); color: var(--pm-ink);
     font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 3px 0 var(--pm-ink);
     transition: transform 0.25s var(--pm-ease), box-shadow 0.25s var(--pm-ease), background 0.2s;
   }
-  .alc-opt:active, .alc-opt.is-picked { background: var(--pm-yellow); transform: translateY(2px); box-shadow: 0 1px 0 var(--pm-ink); }
-  .alc-opt:focus-visible { outline: 3px solid var(--pm-wine); outline-offset: 2px; }
+  .alc-options :global(.alc-opt:active), .alc-options :global(.alc-opt.is-picked) { background: var(--pm-yellow); transform: translateY(2px); box-shadow: 0 1px 0 var(--pm-ink); }
+  .alc-options :global(.alc-opt:focus-visible) { outline: 3px solid var(--pm-wine); outline-offset: 2px; }
   .alc-back { padding: 0.3rem 0; border: 0; background: none; color: var(--pm-ink-soft); font: inherit; font-weight: 700; cursor: pointer; }
   .alc-back[hidden] { display: none; }
 
@@ -413,10 +425,16 @@ import Icon from "./pm/Icon.astro";
   .alc-result__amount { font-family: var(--pm-display); font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; color: var(--pm-yellow); margin: 0.3rem 0 !important; }
   .alc-result__amount small { font-family: var(--pm-body); font-size: 1rem; color: var(--pm-milk); }
   .alc-result__year strong { color: var(--pm-yellow); }
+  .alc-how { width: 100%; box-sizing: border-box; border: var(--pm-border); border-radius: var(--pm-r-sm); background: var(--pm-paper); font-size: 0.92rem; line-height: 1.5; color: var(--pm-ink-soft); }
+  .alc-how summary { padding: 0.75rem 1rem; font-weight: 800; color: var(--pm-ink); cursor: pointer; }
+  .alc-how[open] summary { border-bottom: 2px solid var(--pm-ink-line); }
+  .alc-how p, .alc-how ul { margin: 0.75rem 1rem; }
+  .alc-how ul { padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+  .alc-how strong { color: var(--pm-ink); }
   .alc-leaks-title { margin: 0.4rem 0 0; font-family: var(--pm-display); font-size: 1.3rem; }
   .alc-leaks { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.7rem; }
-  .alc-leaks li { position: relative; padding-left: 2rem; color: var(--pm-ink-soft); line-height: 1.45; }
-  .alc-leaks li::before {
+  .alc-leaks :global(li) { position: relative; padding-left: 2rem; color: var(--pm-ink-soft); line-height: 1.45; }
+  .alc-leaks :global(li)::before {
     content: "!"; position: absolute; left: 0; top: 0.1rem; display: grid; place-items: center;
     width: 1.3rem; height: 1.3rem; border: var(--pm-border); border-radius: 50%;
     background: var(--pm-red); color: var(--pm-milk); font-size: 0.75rem; font-weight: 900;
@@ -443,7 +461,7 @@ import Icon from "./pm/Icon.astro";
 
   @media (hover: hover) {
     .alc-close:hover { transform: translateY(-2px) rotate(90deg); box-shadow: 0 5px 0 var(--pm-ink); }
-    .alc-opt:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--pm-ink); background: var(--pm-milk); }
+    .alc-options :global(.alc-opt:hover) { transform: translateY(-2px); box-shadow: 0 5px 0 var(--pm-ink); background: var(--pm-milk); }
   }
   @media (max-width: 768px) {
     .alc-teaser { left: 16px; right: 16px; max-width: none; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } /* boven de mobiele balk */
@@ -453,6 +471,6 @@ import Icon from "./pm/Icon.astro";
   }
   @media (prefers-reduced-motion: reduce) {
     .alc-overlay.is-open, .alc-overlay.is-open .alc-modal { animation: none; }
-    .alc-teaser, .alc-opt, .alc-progress span, .alc-close { transition: none; }
+    .alc-teaser, .alc-options :global(.alc-opt), .alc-progress span, .alc-close { transition: none; }
   }
 </style>
